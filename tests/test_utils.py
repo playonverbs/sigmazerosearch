@@ -3,16 +3,35 @@ import numpy as np
 import pytest
 
 from sigmazerosearch.alg import fv
-from sigmazerosearch.utils import WireGeometry, WireView, filter_by_rse
+from sigmazerosearch.utils import (
+    WireGeometry,
+    WireView,
+    filter_by_rse,
+    match_arrays_by_event,
+    merge_arrays_by_event,
+)
 
 
 @pytest.fixture
 def example_array():
+    rng = np.random.default_rng()
+
+    N = 10000
+
     return ak.Array(
         {
-            "run": [1, 2, 3],
-            "subrun": [3213, 321, 4932],
-            "event": [12310, 33842, 24352],
+            # "run": rng.integers(0, 10000, N, dtype=np.int32),
+            # "subrun": [3213, 321, 4932],
+            # "event": [12310, 33842, 24352],
+            # "a": [2421, 231, 532],
+            # "b": [52141, 231, 2],
+            "run": rng.integers(0, 10000, N, dtype=np.int32),
+            "subrun": rng.integers(0, 10000, N, dtype=np.int32),
+            "event": rng.integers(0, 10000, N, dtype=np.int32),
+            "a": rng.random(N),
+            "b": rng.random(N),
+            "c": rng.random(N),
+            "d": rng.integers(0, rng.integers(0, 10), N, dtype=np),
         }
     )
 
@@ -62,3 +81,29 @@ def test_wiregeometry_conversions():
     ), "wire numbers are not sequential in order of U V Y"
 
     assert np.all(time_ticks >= 0), "negative time ticks are present"
+
+
+def test_merge_arrays(example_array):
+    # given two arrays, where 1 is a subset of 2
+    example_array1 = example_array[["run", "subrun", "event", "a"]][2:4]
+    example_array2 = example_array[["run", "subrun", "event", "b", "c"]]
+
+    example_array1.show(type=True)
+
+    # find the matches in the subset
+    match_arr2 = example_array2[match_arrays_by_event(example_array1, example_array2)]
+
+    # then see if we can merge their records.
+    arr2_fields = list(set(match_arr2.fields) - set(example_array1.fields))
+
+    out = example_array1
+    for field in arr2_fields:
+        out = ak.with_field(out, match_arr2[field], where=field)
+
+    assert ak.all(out.a == example_array1.a), "existing subsets are not equivalent"
+    assert ak.all(out.b == example_array[match_arrays_by_event(out, example_array)].b)
+    assert ak.all(
+        out.b == example_array[match_arrays_by_event(example_array, out)].b
+    ), "does not resolve the smallest array independently of argument position"
+
+    merge_arrays_by_event(example_array1, example_array2).show(type=True)
