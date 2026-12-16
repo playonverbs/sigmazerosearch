@@ -6,6 +6,7 @@ large amounts of 'Dirt' interactions occur.
 """
 
 import awkward as ak
+import numba as nb
 import numpy as np
 
 __all__ = ["in_active_tpc"]
@@ -59,6 +60,28 @@ def in_active_tpc(x, y, z, padding: float | None = None):
                 ),
             )
         )
+
+
+@nb.jit
+def in_active_tpc_nb(arr, padding=0.0):
+    out = np.zeros(len(arr), dtype=np.bool_)
+
+    for i, records in enumerate(arr):
+        if (
+            records.reco_primary_vtx_x >= (FV_x[0] + padding)
+            and records.reco_primary_vtx_x <= (FV_x[1] - padding)
+            and records.reco_primary_vtx_y >= (FV_y[0] + padding)
+            and records.reco_primary_vtx_y <= (FV_y[1] - padding)
+            and records.reco_primary_vtx_z >= (FV_z[0] + padding)
+            and records.reco_primary_vtx_z <= (FV_z[1] - padding)
+            and (
+                (records.reco_primary_vtx_z <= dead_region_z[0])
+                or records.reco_primary_vtx_z >= dead_region_z[1]
+            )
+        ):
+            out[i] = True
+
+    return out
 
 
 def r_to_closest_wall(x, y, z):
