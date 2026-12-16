@@ -10,6 +10,7 @@ from typing import Literal
 
 import awkward as ak
 import hist
+import numba as nb
 import numpy as np
 import particle as part
 import vector
@@ -120,6 +121,10 @@ def _save_plot(config: Config, fig: Figure, title: str):
 
 
 def hist_filter_stack(stack: hist.Stack) -> hist.Stack:
+    """
+    Takes a stacked histogram and returns the stack with empty histograms
+    removed. Useful when unfilled particle types exist.
+    """
     return hist.Stack.from_iter(filter(lambda s: not s.empty(), stack))
 
 
@@ -138,6 +143,35 @@ def hist_bin_label(
 ):
     """Set an axes y-label to a string based on a histograms bin widths and label"""
     ax.set_ylabel(f"{label} / {hist.axes[0].widths[0]:.2g} {unit if unit else ''}")
+
+
+def hist_exp_label(
+    ax: Axes,
+    pots: dict[str, float] | None = None,
+    label: Literal["Simulation"] | Literal["Prelimiary"] = "Simulation",
+    **kwargs,
+):
+    pot_label = (
+        "\n" + "\n".join([f"{key}: {val:.2E}" for key, val in pots.items()])
+        if pots
+        else ""
+    )
+
+    ax.text(
+        0.975,
+        0.95,
+        rf"$\bf{{MicroBooNE\ {label}}}${pot_label}",
+        ha="right",
+        va="top",
+        transform=ax.transAxes,
+        **kwargs,
+    )
+
+
+def hist_stats_count(h: hist.BaseHist | hist.Stack, ax: Axes):
+    if isinstance(h, hist.Stack):
+        pass
+    return NotImplemented
 
 
 def npfp(arr, opt: Literal["track", "shower", "both"] | None = None) -> ak.Array:
@@ -228,6 +262,47 @@ def filter_by_rse(arr: ak.Array, run: int, subrun: int, event: int) -> ak.Array:
         )
     )
     return arr[cond]  # type: ignore
+
+
+@nb.jit
+def match_arrays_by_event(arr1, arr2):
+    out = np.zeros(len(arr1) if len(arr1) < len(arr2) else len(arr2), dtype=np.bool_)
+
+    if len(arr1) < len(arr2):
+        for i, record_i in enumerate(arr1):
+            for j, record_j in enumerate(arr2):
+                if (
+                    (record_i.event == record_j.event)
+                    and (record_i.subrun == record_j.subrun)
+                    and (record_i.run == record_j.run)
+                ):
+                    out[i] = True
+    else:
+        for i, record_i in enumerate(arr2):
+            for j, record_j in enumerate(arr1):
+                if (
+                    (record_i.event == record_j.event)
+                    and (record_i.subrun == record_j.subrun)
+                    and (record_i.run == record_j.run)
+                ):
+                    out[i] = True
+
+    return out
+
+
+def merge_arrays_by_event(arr1, arr2):
+    """arr2 is bigger than arr1"""
+    match_arr2 = arr2[match_arrays_by_event(arr1, arr2)]
+
+    out_fields = list(set(match_arr2.fields) - set(arr1.fields))
+
+    out = arr1
+    for field in out_fields:
+        print("WOOP", field)
+        out[field] = match_arr2[field]
+        # out = ak.with_field(out, match_arr2[field], where=field)
+
+    return out
 
 
 def print_rse(arr: ak.Array, file=sys.stdout):
