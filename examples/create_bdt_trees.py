@@ -17,8 +17,6 @@ from sigmazerosearch.selection import (
 )
 from sigmazerosearch.truth import OriginType
 
-logging.basicConfig(format="%(asctime)s %(message)s", level=logging.INFO)
-
 pset = ParameterSet(
     pid_cut=0.6,
     min_length=10,
@@ -42,13 +40,15 @@ sel = Selection(
     samples=SampleSet(
         Sample(
             "hyperon",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_cthorpe_make_hyperon_events_numi_rhc_run3b_hyperon_reco2_reco2.root",
+            "/home/niam/phd/today/2025-05-29/analysisOutputRHC_mSlice_newflux_Hyperon_cthorpe_make_hyperon_events_numi_run3b_hyperon_reco2_reco2.root",
+            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_cthorpe_make_hyperon_events_numi_rhc_run3b_hyperon_reco2_reco2.root",
             SampleType.Hyperon,
             None,
         ),
         Sample(
             "background_all",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_Background_all.root",
+            "/home/niam/phd/today/2025-05-29/analysisOutputRHC_mSlice_newflux_Background_all_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
+            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_Background_all.root",
             SampleType.Background,
             None,
         ),
@@ -82,16 +82,14 @@ BDT_BRANCHES = {
     "nusep",  # calculated in this script
 }
 
-OUTPUT_PATH = "~/phd/data/hyperons/multiSlice/BDT/photonBDT/photonbdt_train_run3b_hyperon_background.root"
+OUTPUT_PATH = "~/phd/data/hyperons/multiSlice/BDT/photonBDT/photonbdt_train_run3b_newflux_hyperon_background.root"
+logger = logging.getLogger("sigmazerosearch")
 
 
 def main():
     sel.samples.as_table()
     sel.open_files()
 
-    logging.info(
-        f"Applying the following cuts consecutively {', '.join([c.name for c in sel.cuts])}"
-    )
     array = sel.apply_cut(sel.cuts, accumulate=True)
 
     if array is None:
@@ -132,7 +130,7 @@ def main():
 
     output = ak.zip(d)
 
-    logging.info(f"writing trees to {OUTPUT_PATH}")
+    logger.info(f"writing trees to {OUTPUT_PATH}")
 
     bdt_dir["bdt/SignalTree"] = output[
         output.pfp_true_origin == OriginType.SigmaZero.value
@@ -142,7 +140,7 @@ def main():
         output.pfp_true_origin != OriginType.SigmaZero.value
     ]  # [BDT_BRANCHES - {"pfp_true_pdg", "pfp_true_origin"}]
 
-    logging.info(
+    logger.info(
         f"Saved {bdt_dir['bdt/SignalTree'].num_entries} Signal entries and {bdt_dir['bdt/BackgroundTree'].num_entries} Background entries"
     )
 

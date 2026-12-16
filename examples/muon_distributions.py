@@ -8,9 +8,11 @@ import numpy as np
 import particle as part
 
 import sigmazerosearch.utils as utils
+from sigmazerosearch.alg import fv, muon
 from sigmazerosearch.general import PDG, Config
 from sigmazerosearch.selection import (
     Cut,
+    EventCategory,
     ParameterSet,
     Sample,
     SampleSet,
@@ -25,6 +27,7 @@ pset = ParameterSet(
     pid_cut=0.6,
     min_length=10,
     max_separation=1,
+    # max_separation=2,
     proton_pid_cut=0.2,
     pion_pid_cut=0.2,
     separation_cut=3,
@@ -61,6 +64,10 @@ conf = Config(
         "trk_start_z",
         "pfp_true_pdg",
         "pfp_true_length",
+        "mc_mode",
+        "mc_ccnc",
+        "mc_nu_pdg",
+        "mc_hyperon_pdg",
     ],
 )
 
@@ -73,7 +80,13 @@ sel = Selection(
         ),
         Cut(
             "fv",
-            lambda arr: arr["reco_primary_vtx_inFV"],
+            # lambda arr: arr["reco_primary_vtx_inFV"],
+            lambda arr: fv.in_active_tpc(
+                arr.reco_primary_vtx_x,
+                arr.reco_primary_vtx_y,
+                arr.reco_primary_vtx_z,
+                padding=3.0,
+            ),
         ),
         # Cut(
         #     "showers",
@@ -106,7 +119,6 @@ sel = Selection(
         #     # )
         #     # >= 1,
         # ),
-        # Cut("lambda-select-box", lambda arr: select_p_pi_candidates_box(arr, pset)),
         # Cut(
         #     "has-photon",
         #     lambda arr: np.logical_and.reduce([
@@ -117,23 +129,19 @@ sel = Selection(
     samples=SampleSet(
         Sample(
             "hyperon",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_cthorpe_make_hyperon_events_numi_rhc_run3b_hyperon_reco2_reco2.root",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_cttest_nuslice_Hyperon_cthorpe_make_hyperon_events_numi_run3b_hyperon_reco2_reco2.root",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_Hyperon_cthorpe_make_hyperon_events_numi_run3b_hyperon_reco2_reco2.root",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Hyperon_ana_hyperon_sigmazero_mSlice_prodgenie_run3b.root",
             SampleType.Hyperon,
             None,
         ),
         Sample(
             "background_all",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_Background_all.root",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_cttest_nuslice_Background_all_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_Background_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Background_prodgenie_numi_overlay_rhc_run3b_reco2.root",
             SampleType.Background,
             None,
         ),
         Sample(
             "dirt_all",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_Dirt_prodgenie_numi_uboone_overlay_dirt_rhc_mcc9_run3b_v28_all.root",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Dirt_prodgenie_numi_uboone_overlay_dirt_rhc_mcc9_run3b.root",
             SampleType.Dirt,
             None,
         ),
@@ -147,7 +155,7 @@ sel = Selection(
 sel.samples.as_table()
 sel.open_files()
 
-arr = sel.apply_cut(sel.cuts, accumulate=True)
+arr_all = sel.apply_cut(sel.cuts, accumulate=True)
 
 sel.cut_summary(header=True, format="md")
 
@@ -159,7 +167,7 @@ h = (
     .Weight()
 )
 
-arr = arr[(np.abs(arr.mc_nu_pdg) == 14) & (arr.mc_ccnc == "CC")]
+arr = arr_all[(np.abs(arr_all.mc_nu_pdg) == 14) & (arr_all.mc_ccnc == "CC")]
 
 trk_cond = arr.pfp_trk_shr_score >= 0.5
 
@@ -189,8 +197,7 @@ h_background = h[{"signal": 0}]
 
 fig, ax = plt.subplots(layout="constrained")
 
-hs = h.project("trklength", "truepdg").stack("truepdg")
-hs = hist.Stack.from_iter(filter(lambda s: not s.empty(flow=True), hs))
+hs = utils.hist_filter_stack(h.project("trklength", "truepdg").stack("truepdg"))
 
 for i in hs:
     i.name = (
@@ -241,75 +248,129 @@ h_all_tracks.fill(
     weight=ak.flatten(barr[6]),
 )
 
-fig, ax = plt.subplots(figsize=(10, 6), layout="constrained")
 
-hsa = h_all_tracks.project("trkllrpid", "truepdg").stack("truepdg")
-hsa = hist.Stack.from_iter(filter(lambda s: not s.empty(flow=True), hsa))
+def plot_all_tracks():
+    fig, ax = plt.subplots(figsize=(10, 6), layout="constrained")
 
-for i in hsa:
-    i.name = (
-        f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+    hsa = utils.hist_filter_stack(
+        h_all_tracks.project("trkllrpid", "truepdg").stack("truepdg")
     )
 
-hsa.plot(ax=ax, yerr=False, density=True)
+    for i in hsa:
+        i.name = (
+            f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+        )
 
-ax.set_title("NuMI Run 3b")
-utils.hist_bin_label(ax, h_all_tracks.project("trkllrpid"), "Arb.")
-ax.legend()
+    hsa.plot(ax=ax, yerr=False, density=True)
 
-utils._save_plot(sel.config, fig, "muon/numu_cc_track_llrpid")
-plt.show()
+    ax.set_title("NuMI Run 3b")
+    utils.hist_bin_label(ax, h_all_tracks.project("trkllrpid"), "Arb.")
+    ax.legend()
 
+    utils._save_plot(sel.config, fig, "muon/numu_cc_track_llrpid")
+    plt.show()
 
-fig, ax = plt.subplots(layout="constrained")
+    fig, ax = plt.subplots(layout="constrained")
 
-hsa = h_all_tracks.project("nusep", "truepdg").stack("truepdg")
-hsa = hist.Stack.from_iter(filter(lambda s: not s.empty(flow=True), hsa))
-
-for i in hsa:
-    i.name = (
-        f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+    hsa = utils.hist_filter_stack(
+        h_all_tracks.project("nusep", "truepdg").stack("truepdg")
     )
 
-hsa.plot(ax=ax, stack=True, histtype="fill")
-h_all_tracks.project("nusep").plot(ax=ax, histtype="band")
+    for i in hsa:
+        i.name = (
+            f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+        )
 
-ax.set_title("NuMI Run 3b")
-utils.hist_bin_label(ax, h_all_tracks.project("nusep"), "Tracks", "cm")
-ax.legend()
+    hsa.plot(ax=ax, stack=True, histtype="fill")
+    h_all_tracks.project("nusep").plot(ax=ax, histtype="band")
 
-utils._save_plot(sel.config, fig, "muon/numu_cc_track_separation")
-plt.show()
+    ax.set_title("NuMI Run 3b")
+    utils.hist_bin_label(ax, h_all_tracks.project("nusep"), "Tracks", "cm")
+    ax.legend()
 
+    utils._save_plot(sel.config, fig, "muon/numu_cc_track_separation")
+    plt.show()
 
-# def track_plots():
-#     fig, ax = plt.subplots()
-#     h_signal.project("ntracks", "sampletype").stack("sampletype").plot(
-#         ax=ax, histtype="fill", stack=True
-#     )
-#     h_signal.project("ntracks").plot(ax=ax, histtype="band")
+    # for signal in (True, sum):
+    #     for variable in ("trkllrpid", "nusep"):
+    #         fig, ax = plt.subplots(figsize=(10, 6), layout="constrained")
 
-#     ax.set_title("NuMI Run 3b (Signal)")
-#     ax.set_ylabel("Events")
-
-#     ax.legend()
-#     utils._save_plot(sel.config, fig, "topology_tracks_signal")
-#     plt.show()
-
-#     fig, ax = plt.subplots()
-
-#     h_background.project("ntracks", "sampletype").stack("sampletype").plot(
-#         ax=ax, histtype="fill", stack=True
-#     )
-#     h_background.project("ntracks").plot(ax=ax, histtype="band")
-
-#     ax.set_title("NuMI Run 3b (Background)")
-#     ax.set_ylabel("Events")
-
-#     ax.legend()
-#     utils._save_plot(sel.config, fig, "topology_tracks_background")
-#     plt.show()
+    #         hsa = utils.hist_filter_stack(
+    #             h_all_tracks[{"signal": signal}].project(variable, "truepdg").stack("truepdg") # type: ignore
+    #         )
+    #         for i in hsa:
+    #             i.name = (
+    #                 f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+    #             )
 
 
-# if __name__ == "__main__":
-#     track_plots()
+def plot_candidates():
+    h_candidates = (
+        hist.Hist.new.Integer(0, 5, name="muoncandidates", label=r"\# Muon Candidates")
+        .StrCategory(
+            [ec.name for ec in EventCategory], name="eventcat", label="Category"
+        )
+        .Bool(name="signal")
+        .Weight()
+    )
+
+    h_candidates.fill(
+        muoncandidates=ak.sum(muon.select_mu_candidate(arr_all, pset), axis=1),
+        eventcat=EventCategory.from_arr(arr_all),
+        signal=signal_def(arr_all),
+        weight=arr_all["weight"],
+    )
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    h_candidates.project("muoncandidates").plot(ax=ax)
+    ax.set_title("NuMI Run 3b (All)")
+    ax.set_ylabel("Events")
+
+    # utils._save_plot(sel.config, fig, "muon/muon_candidates_all")
+    plt.show()
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    utils.hist_filter_stack(
+        h_candidates.project("muoncandidates", "eventcat").stack("eventcat")
+    ).plot(ax=ax, histtype="fill", stack=True)
+    h_candidates.project("muoncandidates").plot(ax=ax, histtype="band")
+    ax.set_title("NuMI Run 3b (All)")
+    ax.set_ylabel("Events")
+    ax.legend()
+    # ax.legend(bbox_to_anchor=(0., 1.), loc="lower left", ncols=3, fontsize=13)
+
+    utils._save_plot(sel.config, fig, "muon/muon_candidates_all")
+    plt.show()
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    h_candidates[{"signal": True}].project("muoncandidates").plot(ax=ax)
+    ax.set_title("NuMI Run 3b (Signal)")
+    ax.set_ylabel("Events")
+
+    utils._save_plot(sel.config, fig, "muon/muon_candidates_signal")
+    plt.show()
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    utils.hist_filter_stack(
+        h_candidates[{"signal": True}]
+        .project("muoncandidates", "eventcat")
+        .stack("eventcat")
+    ).plot(ax=ax, histtype="fill", stack=True)
+    h_candidates[{"signal": True}].project("muoncandidates").plot(
+        ax=ax, histtype="band"
+    )
+    ax.set_title("NuMI Run 3b (Signal)")
+    ax.set_ylabel("Events")
+    ax.legend()
+
+    # utils._save_plot(sel.config, fig, "muon/muon_candidates_signal")
+    plt.show()
+
+
+if __name__ == "__main__":
+    plot_all_tracks()
+    plot_candidates()

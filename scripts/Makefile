@@ -1,4 +1,4 @@
-all: build build/bdt_prep build/bdt_apply build/numi_beamline build/numi_beamline_weights_apply
+all: build build/bdt_prep build/bdt_prep_ct build/bdt_apply build/numi_beamline build/numi_beamline_weights_apply
 
 .PHONY: clean build
 
@@ -9,6 +9,12 @@ build/bdt_prep.o: bdt_prep.cc
 	$(CXX) -c $(CXXFLAGS) $< -o $@
 
 build/bdt_prep: build/bdt_prep.o build
+	$(CXX) $< $(LDFLAGS) -o $@
+
+build/bdt_prep_ct.o: bdt_prep_ct.cc
+	$(CXX) -c $(CXXFLAGS) $< -o $@
+
+build/bdt_prep_ct: build/bdt_prep_ct.o build
 	$(CXX) $< $(LDFLAGS) -o $@
 
 build/bdt_apply.o: bdt_apply.cc
@@ -33,4 +39,7 @@ build:
 	mkdir -p build
 
 clean:
-	rm build/bdt_prep.o build/bdt_prep build/bdt_apply.o build/bdt_apply build/numi_beamline_weights_apply build/numi_beamline_weights_apply.o
+	rm build/bdt_prep.o build/bdt_prep \
+		build/bdt_prep_ct.o build/bdt_prep_ct \
+		build/bdt_apply.o build/bdt_apply \
+		build/numi_beamline_weights_apply build/numi_beamline_weights_apply.o

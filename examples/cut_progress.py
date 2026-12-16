@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 
-import awkward as ak
+# import pickle
+
+# import awkward as ak
+# import hist
 import matplotlib.pyplot as plt
 
 from sigmazerosearch import defaults
-from sigmazerosearch.alg.muon import select_mu_candidate
 from sigmazerosearch.selection import (
     Cut,
     ParameterSet,
@@ -25,90 +27,97 @@ pset = ParameterSet(
     separation_cut=3,
     w_lambda_min=1.1,
     w_lambda_max=1.20,
+    ct_island_size=6,
+)
+
+nuwro_test_sample = SampleSet(
+    Sample(
+        "nuwro_test_hyperons",
+        "/home/niam/phd/today/2026-06-22/analysisOutput.root",
+        SampleType.Hyperon,
+        None,
+    ),
+    Sample(
+        "background_all",
+        "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Background_prodgenie_numi_overlay_rhc_run3b_reco2.root",
+        SampleType.Background,
+        None,
+    ),
+    Sample(
+        "dirt",
+        "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Dirt_prodgenie_numi_uboone_overlay_dirt_rhc_mcc9_run3b.root",
+        SampleType.Dirt,
+        None,
+    ),
+    target_POT=4.9e20,
 )
 
 sel = Selection(
     config=defaults.config,
     cuts=[
-        Cut.null(),
+        Cut("null", defaults.null_cut_nb),
         Cut(
             "has-flash-match",
-            lambda arr: arr["flash_match_nu_slice_ID"] != -1,
+            defaults.has_flash_match_cut,
+            # lambda arr: arr["flash_match_nu_slice_ID"] != -1,
         ),
         Cut(
             "fv",
-            lambda arr: arr["reco_primary_vtx_inFV"],
+            # lambda arr: fv.in_active_tpc(
+            #     arr["reco_primary_vtx_x"],
+            #     arr["reco_primary_vtx_y"],
+            #     arr["reco_primary_vtx_z"],
+            #     3.0,
+            # ),
+            defaults.fv_cut_nb,
         ),
         Cut(
             "showers",
-            lambda arr: ak.sum(arr["pfp_trk_shr_score"] < 0.5, axis=1) >= 1,
+            defaults.showers_cut,
+            # lambda arr: ak.sum(arr["pfp_trk_shr_score"] < 0.5, axis=1) >= 1,
+            # lambda arr: ak.sum(arr["pfp_trk_shr_score"] < 0.5, axis=1) == 1,
         ),
+        # Cut(
+        #     "enh-showers",
+        #     lambda arr: topo.enhanced_shower_cut(arr, pset),
+        # ),
         Cut(
             "tracks",
-            lambda arr: ak.sum(arr["pfp_trk_shr_score"] >= 0.5, axis=1) >= 3,
+            # lambda arr: ak.sum(arr["pfp_trk_shr_score"] >= 0.5, axis=1) >= 3,
+            defaults.tracks_cut,
         ),
         Cut(
             "muon-id",
-            lambda arr: ak.sum(select_mu_candidate(arr, pset), axis=1) >= 1,
+            # lambda arr: ak.sum(select_mu_candidate(arr, pset), axis=1) >= 1,
+            defaults.muon_id_cut_nb,
         ),
-        # Cut(
-        #     "ct-test",
-        #     lambda arr: island.count_event_islands(arr, pset).ct_test_islands_plane0 <= 10,
-        # )
         Cut(
             "photon-bdt",
-            # NOTE: do we need to require it
-            lambda arr: ak.sum(arr.pfp_photon_bdt_score >= -0.0179, axis=1) >= 1,
-            # lambda arr: ak.sum(
-            #     np.logical_and.reduce(
-            #         [
-            #             arr.pfp_photon_bdt_score >= -0.0179,
-            #             arr.pfp_trk_shr_score >= 0.5,
-            #         ]
-            #     ),
-            #     axis=1,
-            # )
-            # >= 1,
+            # lambda arr: ak.sum(arr.pfp_photon_bdt_score >= -0.0179, axis=1) >= 1,
+            defaults.photon_bdt_cut,
         ),
-        # Cut("lambda-select-box", lambda arr: select_p_pi_candidates_box(arr, pset)),
-        # Cut(
-        #     "has-photon",
-        #     lambda arr: np.logical_and.reduce([
-        #         ak.sum(arr["trk_llrpid"] >= 0.0, axis=1) >= 1
-        #     ])
-        # )
+        # Cut("distances", defaults.distances_jn_numba),
     ],
+    # samples=nuwro_test_sample,
     samples=SampleSet(
         Sample(
             "hyperon",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_cthorpe_make_hyperon_events_numi_rhc_run3b_hyperon_reco2_reco2.root",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_cttest_nuslice_Hyperon_cthorpe_make_hyperon_events_numi_run3b_hyperon_reco2_reco2.root",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_Hyperon_cthorpe_make_hyperon_events_numi_run3b_hyperon_reco2_reco2.root",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Hyperon_ana_hyperon_sigmazero_mSlice_prodgenie_run3b.root",
             SampleType.Hyperon,
             None,
         ),
         Sample(
             "background_all",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_Background_all.root",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_cttest_nuslice_Background_all_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_Background_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Background_prodgenie_numi_overlay_rhc_run3b_reco2.root",
             SampleType.Background,
             None,
         ),
         Sample(
-            "dirt_all",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_Background_all.root",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_Dirt_prodgenie_numi_uboone_overlay_dirt_rhc_mcc9_run3b_v28_all.root",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_Background_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
+            "dirt",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Dirt_prodgenie_numi_uboone_overlay_dirt_rhc_mcc9_run3b.root",
             SampleType.Dirt,
             None,
         ),
-        # Sample(
-        #     "EXT_all",
-        #     "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_EXT_prod_extnumi_mcc9_v08_00_00_45_run3_run3b_reco2_all_reco2.root",
-        #     SampleType.EXT,
-        #     None
-        # ),
         base_dir="/home/niam/phd/data/hyperons/run3b_RHC",
         target_POT=4.9e20,
     ),
@@ -116,47 +125,60 @@ sel = Selection(
     label="nominal",
 )
 
-# logging.getLogger().setLevel(logging.INFO)
-
-# logger = logging.getLogger("sigmazerosearch")
-# logger.setLevel(logging.INFO)
-# logging.basicConfig(format="%(asctime)s %(message)s", level=logging.INFO)
-# logging.info("Opening files")
 sel.samples.as_table()
 sel.open_files()
 
-# logging.info("Applying cuts")
-
-sel.apply_cut(sel.cuts)
+arr = sel.apply_cut(sel.cuts, accumulate=True)
+# sel.apply_cut(sel.cuts)
 
 sel.cut_summary(header=True, format="md")
 
-# arr = sel.apply_cut(sel.cuts, accumulate=True)
+# sel.save_pkl(arr, "test_save_state.pkl")
 
-# sel.cut_summary(header=True, format="md")
+sel.plot_eff_pur()
+
+sel.close_files()
+
+# sel.save_state(arr, "test_save_state.root")
 
 # h = (
-#     hist.Hist.new.Integer(0, 50, name="ct_islands_plane0", flow=True)
-#     # .Integer(0, 100, name="ct_islands_plane1")
-#     # .Integer(0, 100, name="ct_islands_plane2")
+#     hist.Hist.new.Integer(
+#         0, 20, name="ct_islands_plane0", label="CT Islands (Plane 0)", flow=True
+#     )
+#     .Integer(0, 20, name="ct_islands_plane1", label="CT Islands (Plane 1)", flow=True)
+#     .Integer(0, 20, name="ct_islands_plane2", label="CT Islands (Plane 2)", flow=True)
 #     .Bool(name="signal")
-#     .Double()
+#     .Weight()
 # )
 
-# isls = island.count_event_islands(arr, pset)
+# isls = island.count_event_islands(
+#     arr, pset, sel.dead_wire_map, arr.ct_test_primary_vtx_wires
+# )
 
-# h.fill_flattened(
+# h.fill(
 #     ct_islands_plane0=isls.ct_test_islands_plane0,
-#     signal=signal_def(arr)
+#     ct_islands_plane1=isls.ct_test_islands_plane1,
+#     ct_islands_plane2=isls.ct_test_islands_plane2,
+#     signal=signal_def(arr),
+#     weight=arr.weight,
 # )
 
-# fig, ax = plt.subplots()
+# fig, ax = plt.subplots(figsize=(10,6), layout="constrained")
 
-# h.stack("signal").plot(ax=ax)
+# hs = h.stack("signal")
 
+# hs[0].name = "Background"
+# hs[1].name = "Signal"
+
+# hs.plot(ax=ax, density=True)
+# ax.legend()
+# ax.set_title("NuMI Run 3b")
+# ax.set_title("CT Test Islands", loc="left")
+
+# utils._save_plot(sel.config, fig, "ct/ct_test_islands_minlength_norm")
 # plt.show()
 
-# with open("ct_island_count_noshowers.pkl", "wb") as f:
+# with open("ct_island_count.pkl", "wb") as f:
 #     pickle.dump(h, f)
 
 # sel.plot_eff_pur()

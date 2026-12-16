@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 from pathlib import Path
+from typing import Literal
 
 import awkward as ak
 import hist
 import matplotlib.pyplot as plt
 import particle as part
 
-import sigmazerosearch.utils as utils
+from sigmazerosearch import utils
 from sigmazerosearch.general import PDG, Config
 from sigmazerosearch.selection import (
     Cut,
@@ -17,6 +18,7 @@ from sigmazerosearch.selection import (
     Selection,
     signal_def,
 )
+from sigmazerosearch.truth import OriginType
 
 plt.style.use("plots/sigmazerosearch.tex.mplstyle")
 
@@ -53,7 +55,11 @@ conf = Config(
         "mc_nu_pos_y",
         "mc_nu_pos_z",
         "mc_decay_pdg",
+        "pfp_x",
+        "pfp_y",
+        "pfp_z",
         "pfp_true_pdg",
+        "pfp_true_origin",
         "pfp_true_length",
         "pfp_completeness",
         "pfp_purity",
@@ -149,9 +155,11 @@ h = (
     )
     .Regular(10, 0, 1, name="purity", label="PFP Purity")
     .Regular(50, 0, 1, name="trkshrscore", label="Track/Shower Score")
-    .StrCategory([x.name for x in SampleType], name="sampletype", label="Sample")
+    # .StrCategory([x.name for x in SampleType], name="sampletype", label="Sample")
     .IntCategory([1] + list(PDG), name="truepdg", label="True PDG")
     .Bool(name="signal", label="Signal")
+    .Regular(50, 0, 100, name="nusep", label=r"$\nu$ separation [cm]")
+    .IntCategory(list(OriginType), name="origin")
     .Weight()
 )
 
@@ -160,126 +168,305 @@ barr = ak.broadcast_arrays(
     arr.pfp_purity,
     arr.pfp_trk_shr_score,
     arr.sample,
-    # np.abs(arr.pfp_true_pdg),
     arr.pfp_true_pdg,
     signal_def(arr),
     arr.weight,
+    ak.drop_none(utils.displacement(arr, "pfp_x", "pfp_y", "pfp_z")),
+    arr.pfp_true_origin,
 )
-
-# [b.show() for b in barr]
 
 h.fill(
     completeness=ak.flatten(barr[0]),
     purity=ak.flatten(barr[1]),
     trkshrscore=ak.flatten(barr[2]),
-    sampletype=ak.flatten(barr[3]),
+    # sampletype=ak.flatten(barr[3]),
     truepdg=ak.flatten(barr[4]),
     signal=ak.flatten(barr[5]),
     weight=ak.flatten(barr[6]),
+    nusep=ak.flatten(barr[7]),
+    origin=ak.flatten(barr[8]),
 )
 
-# h_track = h[:, :, hist.loc(0.5):, ...]
-# h_shower = h[:, :, :hist.loc(0.5), ...]
 
-# fig, ax = plt.subplots()
+def hist_pfp(
+    hist: hist.Hist | hist.BaseHist,
+    _type: Literal["track", "shower"],
+    tslabel: str = "trkshrscore",
+):
+    if _type == "track":
+        return hist[{tslabel: slice(0.5j, 1j, sum)}]
+    else:
+        return hist[{tslabel: slice(0j, 0.5j, sum)}]
 
-# h_track.project("trkshrscore").plot(ax=ax, label="tracks")
-# h_shower.project("trkshrscore").plot(ax=ax, label="showers")
-# ax.legend()
-# plt.show()
 
-fig, ax = plt.subplots(layout="constrained")
-
-hss = h[{"signal": True}].project("trkshrscore", "truepdg").stack("truepdg")
-hss = hist.Stack.from_iter(filter(lambda s: not s.empty(), hss))
-hsb = h[{"signal": False}].project("trkshrscore", "truepdg").stack("truepdg")
-hsb = hist.Stack.from_iter(filter(lambda s: not s.empty(), hsb))
-
-for i in hss:
-    i.name = (
-        f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+def plot_track_shower_scores():
+    hss = utils.hist_filter_stack(
+        h[{"signal": True}].project("trkshrscore", "truepdg").stack("truepdg")
+    )
+    hsb = utils.hist_filter_stack(
+        h[{"signal": False}].project("trkshrscore", "truepdg").stack("truepdg")
     )
 
-for i in hsb:
-    i.name = (
-        f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+    for i in hss:
+        i.name = (
+            f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+        )
+
+    for i in hsb:
+        i.name = (
+            f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+        )
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    hss.plot(ax=ax, stack=True, histtype="fill")
+    ax.set_yscale("log")
+    ax.set_title("NuMI Run 3b (Signal)")
+    ax.legend(ncols=4, fontsize="small")
+    utils._save_plot(sel.config, fig, "pfps/signal_events_pfp_trk_shr_score")
+    plt.show()
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    hsb.plot(ax=ax, stack=True, histtype="fill")
+    ax.set_yscale("log")
+    ax.set_title("NuMI Run 3b (Background)")
+    ax.legend(ncols=4, fontsize="small")
+    utils._save_plot(sel.config, fig, "pfps/background_events_pfp_trk_shr_score")
+    plt.show()
+
+
+def plot_pandora_fractions():
+    fig, axs = plt.subplots(ncols=2, figsize=(10, 6), layout="constrained")
+
+    hs_shower = utils.hist_filter_stack(
+        h[{"trkshrscore": slice(0j, 0.5j, sum)}]
+        .stack("truepdg")
+        .project("completeness")
     )
 
-hss.plot(ax=ax, stack=True, histtype="fill")
-ax.set_yscale("log")
-ax.set_title("NuMI Run 3b (Signal)")
-ax.legend(ncols=4, fontsize="small")
-utils._save_plot(sel.config, fig, "pfps/signal_events_pfp_trk_shr_score")
-plt.show()
+    for i in hs_shower:
+        i.name = (
+            f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+        )
 
-fig, ax = plt.subplots(layout="constrained")
+    hs_shower.plot(ax=axs[0])
 
-hsb.plot(ax=ax, stack=True, histtype="fill")
-ax.set_yscale("log")
-ax.set_title("NuMI Run 3b (Background)")
-ax.legend(ncols=4, fontsize="small")
-utils._save_plot(sel.config, fig, "pfps/background_events_pfp_trk_shr_score")
-plt.show()
+    axs[0].set_title("Showers", loc="left")
 
-
-fig, axs = plt.subplots(ncols=2, figsize=(10, 6), layout="constrained")
-
-hs_shower = h[:, :, 0j:0.5j:sum, sum, :, sum].stack("truepdg").project("completeness")
-hs_shower = hist.Stack.from_iter(filter(lambda s: not s.empty(flow=True), hs_shower))
-
-for i in hs_shower:
-    i.name = (
-        f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+    hs_track = utils.hist_filter_stack(
+        h[{"trkshrscore": slice(0.5j, 1j, sum)}]
+        .stack("truepdg")
+        .project("completeness")
     )
 
-hs_shower.plot(ax=axs[0])
+    for i in hs_track:
+        i.name = (
+            f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+        )
 
-axs[0].set_title("Showers", loc="left")
+    hs_track.plot(ax=axs[1], label="_")
 
-hs_track = h[:, :, 0.5j:1j:sum, sum, :, sum].stack("truepdg").project("completeness")
-hs_track = hist.Stack.from_iter(filter(lambda s: not s.empty(flow=True), hs_track))
+    axs[1].set_title("NuMI Run 3b")
+    axs[1].set_title("Tracks", loc="left")
 
-for i in hs_track:
-    i.name = (
-        f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+    fig.legend(loc="outside right center", frameon=False)
+    utils._save_plot(sel.config, fig, "pfps/pfp_completeness_tracks_showers_fv")
+    plt.show()
+
+    fig, axs = plt.subplots(ncols=2, figsize=(10, 6), layout="constrained")
+
+    hs_shower = utils.hist_filter_stack(
+        h[{"trkshrscore": slice(0j, 0.5j, sum)}].stack("truepdg").project("purity")
     )
 
-hs_track.plot(ax=axs[1], label="_")
+    for i in hs_shower:
+        i.name = (
+            f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+        )
 
-axs[1].set_title("NuMI Run 3b")
-axs[1].set_title("Tracks", loc="left")
+    hs_shower.plot(ax=axs[0])
 
-fig.legend(loc="outside right center", frameon=False)
-utils._save_plot(sel.config, fig, "pfps/pfp_completeness_tracks_showers_fv")
-plt.show()
+    axs[0].set_title("Showers", loc="left")
 
-fig, axs = plt.subplots(ncols=2, figsize=(10, 6), layout="constrained")
-
-hs_shower = h[:, :, 0j:0.5j:sum, sum, :, sum].stack("truepdg").project("purity")
-hs_shower = hist.Stack.from_iter(filter(lambda s: not s.empty(flow=True), hs_shower))
-
-for i in hs_shower:
-    i.name = (
-        f"${part.Particle.from_pdgid(i.name).latex_name}$" if i.name != 1 else "N/A"
+    hs_track = utils.hist_filter_stack(
+        h[{"trkshrscore": slice(0.5j, 1j, sum)}].stack("truepdg").project("purity")
     )
 
-hs_shower.plot(ax=axs[0])
+    for _h in hs_track:
+        _h.name = (
+            f"${part.Particle.from_pdgid(_h.name).latex_name}$"
+            if h.name != 1
+            else "N/A"
+        )
 
-axs[0].set_title("Showers", loc="left")
+    hs_track.plot(ax=axs[1], label="_")
 
-hs_track = h[:, :, 0.5j:1j:sum, sum, :, sum].stack("truepdg").project("purity")
-hs_track = hist.Stack.from_iter(filter(lambda s: not s.empty(flow=True), hs_track))
+    axs[1].set_title("NuMI Run 3b")
+    axs[1].set_title("Tracks", loc="left")
 
-for h in hs_track:
-    h.name = (
-        f"${part.Particle.from_pdgid(h.name).latex_name}$" if h.name != 1 else "N/A"
+    fig.legend(loc="outside right center", frameon=False)
+    utils._save_plot(sel.config, fig, "pfps/pfp_purity_tracks_showers_fv")
+    plt.show()
+
+
+def plot_shower_separation():
+    def wires_to_size(n_wires: int) -> float:
+        wire_pitch = 0.3  # cm
+        return (n_wires // 2) * wire_pitch
+
+    # for (name, obj_type, signal) in [
+    #         ("All Showers", "shower", sum),
+    #         ("Showers in Signal Events", "shower", True),
+    # ]:
+    #     pass
+    fig, ax = plt.subplots(layout="constrained")
+
+    # h[sum, sum, 0j:0.5j:sum, sum, sum, sum, :].plot(ax=ax)
+    hist_pfp(h, "shower").project("nusep").plot(ax=ax)
+    ax.set_title("NuMI Run 3b")
+    ax.set_title("All Showers", loc="left")
+    ax.axvline(
+        wires_to_size(100),
+        color="lightgrey",
+        linestyle="dashed",
+        alpha=0.8,
+        label=r"Window edge (100 wires)",
+    )
+    utils.hist_bin_label(
+        ax,
+        hist_pfp(
+            h,
+            "shower",
+        ).project("nusep"),
+        "Showers",
+        "cm",
     )
 
-hs_track.plot(ax=axs[1], label="_")
+    ax.legend(fontsize=14)
+    utils._save_plot(sel.config, fig, "pfps/pfp_shower_nu_vertex_separation")
+    plt.show()
 
-axs[1].set_title("NuMI Run 3b")
-axs[1].set_title("Tracks", loc="left")
+    fig, ax = plt.subplots(layout="constrained")
 
-fig.legend(loc="outside right center", frameon=False)
-utils._save_plot(sel.config, fig, "pfps/pfp_purity_tracks_showers_fv")
-plt.show()
+    h[sum, sum, 0j:0.5j:sum, sum, True, :, sum].plot(ax=ax)
+    ax.set_title("NuMI Run 3b")
+    ax.set_title("Showers in Signal Events", loc="left")
+    ax.axvline(
+        wires_to_size(100),
+        color="lightgrey",
+        linestyle="dashed",
+        alpha=0.8,
+        label=r"Window edge (100 wires)",
+    )
+    utils.hist_bin_label(
+        ax, h[sum, sum, 0j:0.5j:sum, sum, True, :, sum], "Showers", "cm"
+    )
+
+    ax.legend(fontsize=14)
+    utils._save_plot(sel.config, fig, "pfps/pfp_shower_nu_vertex_separation_signal")
+    plt.show()
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    h[sum, sum, 0j:0.5j:sum, sum, True, :, 5j].plot(ax=ax)
+    ax.set_title("NuMI Run 3b")
+    ax.set_title("Signal Showers in Signal Events", loc="left")
+    ax.axvline(
+        wires_to_size(100),
+        color="lightgrey",
+        linestyle="dashed",
+        alpha=0.8,
+        label=r"Window edge (100 wires)",
+    )
+    utils.hist_bin_label(
+        ax, h[sum, sum, 0j:0.5j:sum, sum, True, :, 5j], "Showers", "cm"
+    )
+
+    ax.legend(fontsize=14)
+    utils._save_plot(
+        sel.config, fig, "pfps/pfp_shower_nu_vertex_separation_signal_showers"
+    )
+    plt.show()
+
+    # fig, ax = plt.subplots(layout="constrained")
+
+    # h[:, sum, 0j:0.5j:sum, sum, True, :, 5j].plot(ax=ax)
+    # ax.set_title("NuMI Run 3b")
+    # ax.set_title("Signal Showers in Signal Events", loc="left")
+    # ax.axvline(wires_to_size(100), color="lightgrey", linestyle="dashed", alpha=0.8, label=r"Window edge (100 wires)")
+    # utils.hist_bin_label(ax, h[:, sum, 0j:0.5j:sum, sum, True, :, 5j], "Showers", "cm")
+
+    # ax.legend(fontsize=14)
+    # utils._save_plot(sel.config, fig, "pfps/pfp_shower_nu_vertex_separation_completeness_signal_showers")
+    # plt.show()
+
+    # repeat for tracks
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    h[sum, sum, 0.5j:1j:sum, sum, sum, 0j:25j, sum].plot(ax=ax)
+    ax.set_title("NuMI Run 3b")
+    ax.set_title("All Tracks", loc="left")
+    ax.axvline(
+        wires_to_size(100),
+        color="lightgrey",
+        linestyle="dashed",
+        alpha=0.8,
+        label=r"Window edge (100 wires)",
+    )
+    utils.hist_bin_label(
+        ax, h[sum, sum, 0.5j:1j:sum, sum, sum, 0j:25j, sum], "Tracks", "cm"
+    )
+
+    ax.legend(fontsize=14)
+    utils._save_plot(sel.config, fig, "pfps/pfp_track_nu_vertex_separation")
+    plt.show()
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    h[sum, sum, 0.5j:1j:sum, sum, True, 0j:25j, sum].plot(ax=ax)
+    ax.set_title("NuMI Run 3b")
+    ax.set_title("Tracks in Signal Events", loc="left")
+    ax.axvline(
+        wires_to_size(100),
+        color="lightgrey",
+        linestyle="dashed",
+        alpha=0.8,
+        label=r"Window edge (100 wires)",
+    )
+    utils.hist_bin_label(
+        ax, h[sum, sum, 0.5j:1j:sum, sum, True, 0j:25j, sum], "Tracks", "cm"
+    )
+
+    ax.legend(fontsize=14)
+    utils._save_plot(sel.config, fig, "pfps/pfp_track_nu_vertex_separation_signal")
+    plt.show()
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    h[sum, sum, 0.5j:1j:sum, sum, True, 0j:25j, 1j:2j:sum].plot(ax=ax)
+    ax.set_title("NuMI Run 3b")
+    ax.set_title("Signal Tracks in Signal Events", loc="left")
+    ax.axvline(
+        wires_to_size(100),
+        color="lightgrey",
+        linestyle="dashed",
+        alpha=0.8,
+        label=r"Window edge (100 wires)",
+    )
+    utils.hist_bin_label(
+        ax, h[sum, sum, 0.5j:1j:sum, sum, True, 0j:25j, 1j:2j], "Tracks", "cm"
+    )
+
+    ax.legend(fontsize=14)
+    utils._save_plot(
+        sel.config, fig, "pfps/pfp_track_nu_vertex_separation_signal_tracks"
+    )
+    plt.show()
+
+
+if __name__ == "__main__":
+    plot_track_shower_scores()
+    plot_pandora_fractions()
+    plot_shower_separation()

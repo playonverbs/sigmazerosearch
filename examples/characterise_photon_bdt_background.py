@@ -5,6 +5,7 @@ import awkward as ak
 import hist
 import matplotlib.pyplot as plt
 
+from sigmazerosearch.alg import fv
 from sigmazerosearch.alg.muon import select_mu_candidate
 from sigmazerosearch.general import Config
 from sigmazerosearch.selection import (
@@ -75,7 +76,12 @@ sel = Selection(
         ),
         Cut(
             "fv",
-            lambda arr: arr["reco_primary_vtx_inFV"],
+            lambda arr: fv.in_active_tpc(
+                arr["reco_primary_vtx_x"],
+                arr["reco_primary_vtx_y"],
+                arr["reco_primary_vtx_z"],
+                3.0,
+            ),
         ),
         Cut(
             "showers",
@@ -115,34 +121,22 @@ sel = Selection(
     samples=SampleSet(
         Sample(
             "hyperon",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_cthorpe_make_hyperon_events_numi_rhc_run3b_hyperon_reco2_reco2.root",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_cttest_nuslice_Hyperon_cthorpe_make_hyperon_events_numi_run3b_hyperon_reco2_reco2.root",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_Hyperon_cthorpe_make_hyperon_events_numi_run3b_hyperon_reco2_reco2.root",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Hyperon_ana_hyperon_sigmazero_mSlice_prodgenie_run3b.root",
             SampleType.Hyperon,
             None,
         ),
         Sample(
             "background_all",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_Background_all.root",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_cttest_nuslice_Background_all_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_Background_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Background_prodgenie_numi_overlay_rhc_run3b_reco2.root",
             SampleType.Background,
             None,
         ),
         Sample(
             "dirt_all",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_mSlice_Background_all.root",
-            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_Dirt_prodgenie_numi_uboone_overlay_dirt_rhc_mcc9_run3b_v28_all.root",
-            # "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_mSlice_Background_prodgenie_numi_uboone_overlay_rhc_mcc9_run3b.root",
+            "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/analysisOutputRHC_cttest_Dirt_prodgenie_numi_uboone_overlay_dirt_rhc_mcc9_run3b.root",
             SampleType.Dirt,
             None,
         ),
-        # Sample(
-        #     "EXT_all",
-        #     "/home/niam/phd/data/hyperons/multiSlice/run3b_RHC/cttest/analysisOutputRHC_EXT_prod_extnumi_mcc9_v08_00_00_45_run3_run3b_reco2_all_reco2.root",
-        #     SampleType.EXT,
-        #     None
-        # ),
         base_dir="/home/niam/phd/data/hyperons/run3b_RHC",
         target_POT=4.9e20,
     ),

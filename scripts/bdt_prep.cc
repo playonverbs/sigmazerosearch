@@ -1,3 +1,16 @@
+/*
+ *	bdt_prep
+ *
+ *	USAGE: bdt-prep -i
+ * ~/phd/data/hyperons/multiSlice/BDT/photonBDT/photonbdt_train_run3b_newflux_hyperon_background.root
+ * -o photon_bdt_output_hyperon_background_run3b_newflux.root
+ *
+ *  Given an input ROOT file with flat signal and background TTrees
+ *  (bdt/SignalTree and bdt/BackgroundTree respectively), this runs the nominal
+ *  ROOT TMVA training on the trees and produces appropriate output weight
+ *  files. Requires ROOT to be setup in the current shell environment.
+ */
+
 #include <cstdlib>
 #include <iostream>
 #include <string>
