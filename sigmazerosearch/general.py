@@ -2,10 +2,35 @@
 General types to aid in configuring the framework.
 """
 
+import functools
 from dataclasses import asdict, dataclass
 from enum import IntEnum
 from pathlib import Path
 from typing import Iterable
+
+branch_fields: set[str] = set()
+
+
+def declare_fields(*names: str):
+    """
+    A function decorator that registers which array fields/ntuple branches are
+    used by the wrapped function.
+
+    Intended to declare fields only when the function is loaded (not executed).
+    Helps uproot load only a filtered subset of branches from input ntuples.
+    """
+
+    for name in names:
+        branch_fields.add(name)
+
+    def decorator_declare_fields(func):
+        @functools.wraps(func)
+        def wrapper_declare_fields(*args, **kwargs):
+            return func(args, kwargs)
+
+        return wrapper_declare_fields
+
+    return decorator_declare_fields
 
 
 @dataclass(slots=True)
@@ -66,12 +91,14 @@ class PDG(IntEnum):
 
     E = 11
     NuE = 12
+    Antimuon = -13
     Muon = 13
     NuMu = 14
     Photon = 22
 
     Pi0 = 111
     Pi = 211
+    PiMinus = -211
     Kaon0 = 311
     Kaon = 321
     Neutron = 2112
