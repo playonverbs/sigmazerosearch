@@ -1,7 +1,7 @@
 [project]
 name = "sigmazerosearch"
 version = "0.1.0"
-description = ""
+description = "A framework for selecting hyperon production events from MicroBooNE."
 authors = [{ name = "Niam Patel", email = "naz1997@googlemail.com" }]
 requires-python = "~=3.14.0"
 readme = "README.md"
